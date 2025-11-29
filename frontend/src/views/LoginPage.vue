@@ -15,7 +15,6 @@
       :keyboard-attach="false"
       keyboard-resize="none">
       <div id="container">
-        <h1 class="login-title">LOG IN</h1>
         <form @submit.prevent="login">
           <div class="user-icon">
             <img src="../../public/img/user-icon.png" alt="User Icon" />
@@ -80,7 +79,7 @@ const login = async () => {
 
   try {
     const response = await axios.post(
-      'http://localhost:5000/api/students/auth-login',
+      'https://backend.cpceventscan.com/api/students/auth-login',
       { student_id: student_id.value, password: password.value },
       { withCredentials: true }
     );
@@ -129,7 +128,7 @@ const login = async () => {
 
 const checkSession = async () => {
   try {
-    const response = await axios.get('http://localhost:5000/api/protected', { withCredentials: true });
+    const response = await axios.get('https://backend.cpceventscan.com/api/protected', { withCredentials: true });
     if (response.data.message === 'Authenticated') {
       router.push('/');
     } else {

@@ -50,19 +50,15 @@
                             <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
                         </ul>
                     </li>
-                    <li>
-                        <router-link to="/Request" class="sidebar-link">Request Management</router-link>
-                    </li>
-                    <li>
-                        <router-link to="/Notif" class="sidebar-link">Notification Management</router-link>
-                    </li>
-                    <li>
-                        <router-link to="/Feed" class="sidebar-link">Feedback Management</router-link>
-                    </li>
-                    <li>
-                        <router-link to="/Update" class="sidebar-link">Featured Updates</router-link>
-                    </li>
-                    <li><router-link to="/account-center" class="sidebar-link">Account Center</router-link></li>
+                     <template v-if="admin && admin.status !== 0">
+                        <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+                        <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+                        <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+                        <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+                      </template>
+                      <template v-if="admin && admin.status !== 2">
+                        <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+                      </template>
                      <li>
                         <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
                             Log Out
@@ -82,12 +78,66 @@
 
                   <div class="form-row">
                     <label>Course Code</label>
-                    <ion-input v-model="CourseCode" required></ion-input>
+                    <ion-input
+                    v-model="CourseCode"
+                    required
+                    @keydown="(e) => {
+                      const allowedKeys = ['Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'];
+                      if (allowedKeys.includes(e.key)) return;
+
+                      const currentValue = CourseCode || '';
+
+                      // Prevent space as first character or double spaces
+                      if (e.key === ' ') {
+                        if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+                          e.preventDefault();
+                        }
+                        return;
+                      }
+
+                      // Block numbers, allow letters & special characters
+                      if (!/^[^0-9]$/.test(e.key)) {
+                        e.preventDefault();
+                      }
+                    }"
+                    @paste="(e) => {
+                      e.preventDefault();
+                      const pastedText = e.clipboardData?.getData('text') || '';
+                      CourseCode += pastedText.replace(/[0-9]/g, '').replace(/\s{2,}/g, ' ').trim();
+                    }"
+                  />
                   </div>
 
                   <div class="form-row">
                     <label>Course Name</label>
-                    <ion-input v-model="CourseName" required></ion-input>
+                    <ion-input
+                    v-model="CourseName"
+                    required
+                    @keydown="(e) => {
+                      const allowedKeys = ['Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'];
+                      if (allowedKeys.includes(e.key)) return; // allow navigation keys
+
+                      const currentValue = CourseName || '';
+
+                      // Handle spaces: prevent first character space and double spaces
+                      if (e.key === ' ') {
+                        if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+                          e.preventDefault();
+                        }
+                        return;
+                      }
+
+                      // Allow letters only
+                      if (!/^[a-zA-Z]$/.test(e.key)) e.preventDefault();
+                    }"
+                    @paste="(e) => {
+                      e.preventDefault();
+                      const pastedText = e.clipboardData?.getData('text') || '';
+                      // Remove non-letters and double spaces, trim
+                      const cleanedText = pastedText.replace(/[^a-zA-Z ]/g, '').replace(/\s{2,}/g, ' ').trim();
+                      CourseName += cleanedText;
+                    }"
+                  />
                   </div>
 
 
@@ -125,7 +175,7 @@ import {
 } from '@ionic/vue';
 import { notifications } from 'ionicons/icons';
 import Swal from 'sweetalert2';
-import { ref } from 'vue';
+import { ref, onMounted} from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 
@@ -148,7 +198,7 @@ const confirmLogout = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
       router.push('/adminLogIn'); // redirect to login page
     } catch (err) {
       console.error(err);
@@ -175,12 +225,20 @@ const toggleEventMenu = () => showEventMenu.value = !showEventMenu.value;
 
 const handleRegister = async () => {
   if (!CourseCode.value || !CourseName.value) {
-    Swal.fire('Missing Fields', 'Please fill in all fields.', 'warning');
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: 'Please complete all fields.',
+      didOpen: () => {
+        document.body.classList.remove('swal2-height-auto');
+        document.documentElement.classList.remove('swal2-height-auto');
+      }
+    });
     return;
   }
 
   try {
-    await axios.post('http://localhost:5000/api/courses/register', {
+    await axios.post('https://backend.cpceventscan.com/api/courses/register', {
       course_code: CourseCode.value,
       course_name: CourseName.value,
     });
@@ -204,6 +262,24 @@ const handleRegister = async () => {
     Swal.fire('Error', 'Failed to register the course.', 'error');
   }
 };
+const admin = ref<any>(null);
+
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', {
+      withCredentials: true
+    });
+
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+    } else {
+      router.replace('/adminLogIn'); // redirect if not logged in
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
+  }
+});
 </script>
 
 <style scoped>

@@ -46,11 +46,15 @@
                 <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
               </ul>
             </li>
-            <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
-            <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
-            <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
-            <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
-            <li><router-link to="/account-center" class="sidebar-link">Account Center</router-link></li>
+             <template v-if="admin && admin.status !== 0">
+              <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+              <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+              <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+              <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+            </template>
+            <template v-if="admin && admin.status !== 2">
+              <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+            </template>
              <li>
                 <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
                     Log Out
@@ -58,12 +62,10 @@
             </li>
           </ul>
         </div>
-
         <!-- Main Content -->
         <div class="main-content">
           <!-- Request Overview -->
           <div class="request-overviews">
-            <h3>Students Request And Application Overview</h3>
             <table class="requestTable">
               <thead>
                 <tr>
@@ -105,6 +107,7 @@
                   <th @click="sortTable('studNameName','absence')">Student Name {{ getSortIcon('studNameName','absence') }}</th>
                   <th @click="sortTable('eprogYearSec','absence')">Program, Yr. & Sec {{ getSortIcon('eprogYearSec','absence') }}</th>
                   <th>Type</th>
+                  <th>Event Name</th>
                   <th @click="sortTable('reqDate','absence')">Date Requested {{ getSortIcon('reqDate','absence') }}</th>
                   <th @click="sortTable('reqstats','absence')">Status {{ getSortIcon('reqstats','absence') }}</th>
                   <th>Actions</th>
@@ -115,10 +118,11 @@
                   <td>{{ req.first_name }} {{ req.middle_name }} {{ req.studNameName }}</td>
                   <td>{{ req.eprogYearSec }}</td>
                   <td>{{ req.reqType }}</td>
+                  <td>{{ req.event_name }}</td>
                   <td>{{ formatDate(req.reqDate) }}</td>
                   <td>{{ req.reqstats }}</td>
                   <td>
-                    <ion-button size="small" style="--background:#e2cb0c;--color:black; font-weight: 600; margin: 0 auto !important; display: flex;" @click="openAbsenceModal(req)">View Details</ion-button>
+                    <ion-button size="small" style="--background:#e2cb0c;--color:black; font-weight: 600; margin: 0 auto !important; display: flex; width: 120px;" @click="openAbsenceModal(req)">View Details</ion-button>
                   </td>
                 </tr>
               </tbody>
@@ -165,7 +169,7 @@
                   <td>{{ formatDate(req.reqDate) }}</td>
                   <td>{{ req.reqstats }}</td>
                   <td>
-                    <ion-button size="small" style="--background:#e2cb0c;--color:black; font-weight: 600; margin: 0 auto !important; display: flex;" @click="openVolunteerModal(req)">View Details</ion-button>
+                    <ion-button size="small" style="--background:#e2cb0c;--color:black; font-weight: 600; margin: 0 auto !important; display: flex; width: 120px;" @click="openVolunteerModal(req)">View Details</ion-button>
                   </td>
                 </tr>
               </tbody>
@@ -208,7 +212,7 @@
           <p><strong>Date Requested:</strong> {{ formatDate(selectedAbsence.reqDate) }}</p>
           <p><strong>Reason:</strong> {{ selectedAbsence.reason }}</p>
           <p><strong>Documentation:</strong> 
-            <a :href="`/uploads/${selectedAbsence.documentation}`" target="_blank">{{ selectedAbsence.documentation }}</a>
+            <ion-button size="small" @click="downloadDocument(selectedAbsence.documentation)">Download {{ selectedAbsence.documentation }}</ion-button>
           </p>
           <p><strong>Submission Date:</strong> {{ formatDate(selectedAbsence.submission_date) }}</p>
           <p><strong>Parent Name:</strong> {{ selectedAbsence.parent_name }}</p>
@@ -286,7 +290,6 @@ addIcons({
   'close-outline': closeOutline
 });
 
-
 // ------------------------
 // Router & logout
 // ------------------------
@@ -306,7 +309,7 @@ const confirmLogout = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
       router.push('/adminLogIn'); // redirect to login page
     } catch (err) {
       console.error(err);
@@ -367,6 +370,11 @@ const showVolunteerModal = ref(false);
 const selectedAbsence = ref<any>(null);
 const selectedVolunteer = ref<any>(null);
 
+const viewDocument = (filename: string) => {
+  const url = `/uploads/${filename}`;
+  window.open(url, "_blank");
+};
+
 const openAbsenceModal = (req: any) => {
   selectedAbsence.value = req;
   showAbsenceModal.value = true;
@@ -378,6 +386,61 @@ const openVolunteerModal = (req: any) => {
 function closeModal() {
   showAbsenceModal.value = false;
 }
+
+// ------------------------
+// Download function (updated to force download using blob)
+// ------------------------
+const downloadDocument = async (filename: string) => {
+  if (!filename || filename.trim() === '') {
+    Swal.fire({
+      title: 'Error',
+      text: 'No documentation file available to download.',
+      icon: 'error',
+      didOpen: () => {
+        document.body.classList.remove('swal2-height-auto');
+        document.documentElement.classList.remove('swal2-height-auto');
+      }
+    });
+    return;
+  }
+
+  try {
+    // Use the full backend URL (adjust if your backend port changes)
+    const fileUrl = `https://backend.cpceventscan.com/uploads/${filename}`;
+    
+    // Fetch the file as a blob
+    const response = await fetch(fileUrl);
+    if (!response.ok) {
+      throw new Error('File not found or server error');
+    }
+    const blob = await response.blob();
+    
+    // Create a blob URL and trigger download
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename; // Forces download with the original filename
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // Clean up the blob URL
+    window.URL.revokeObjectURL(blobUrl);
+  } catch (error) {
+    console.error('Download failed:', error);
+    Swal.fire({
+      title: 'Download Failed',
+      text: 'Unable to download the file. Please try again.',
+      icon: 'error',
+      didOpen: () => {
+        document.body.classList.remove('swal2-height-auto');
+        document.documentElement.classList.remove('swal2-height-auto');
+      }
+    });
+  }
+};
+
 // ------------------------
 // Date formatting
 // ------------------------
@@ -392,7 +455,7 @@ const formatDate = (dateString: string) => {
 // ------------------------
 onMounted(async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/admin/requests');
+    const res = await axios.get('https://backend.cpceventscan.com/api/admin/requests');
     requests.value = res.data.map((r) => ({
       ...r,
       reqstats: r.reqstats === 0 ? 'Pending' : r.reqstats === 1 ? 'Approved' : 'Rejected'
@@ -400,6 +463,25 @@ onMounted(async () => {
     updateCounts();
   } catch (e) {
     console.error(e);
+  }
+});
+
+const admin = ref<any>(null);
+
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', {
+      withCredentials: true
+    });
+
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+    } else {
+      router.replace('/adminLogIn'); // redirect if not logged in
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
   }
 });
 
@@ -446,6 +528,7 @@ const filteredAbsenceRequests = computed(() => {
         r.eprogYearSec,
         r.reqType,
         r.reqstats,
+        r.event_name,
       ]
         .filter(Boolean)
         .some((val) => val.toLowerCase().includes(keyword))
@@ -489,6 +572,7 @@ const filteredVolunteerRequests = computed(() => {
         r.eprogYearSec,
         r.reqType,
         r.reqstats,
+        r.event_name,
       ]
         .filter(Boolean)
         .some((val) => val.toLowerCase().includes(keyword))
@@ -551,7 +635,7 @@ const updateAbsenceStatus = async (req: any, status: 'Approved' | 'Rejected') =>
   if (!req) return;
   try {
     const backendStatus = statusMapToBackend[status];
-    await axios.put(`http://localhost:5000/api/admin/requests/${req.request_id}`, { reqstats: backendStatus });
+    await axios.put(`https://backend.cpceventscan.com/api/admin/requests/${req.request_id}`, { reqstats: backendStatus });
     req.reqstats = status; // keep frontend string
     requests.value = requests.value.map(r => r.request_id === req.request_id ? req : r);
     approvedReqs.value = requests.value.filter(r => r.reqstats === 'Approved').length;
@@ -585,7 +669,7 @@ const updateAbsenceStatus = async (req: any, status: 'Approved' | 'Rejected') =>
 const updateVolunteerStatus = async (req: any, status: number) => {
   if (!req) return;
   try {
-    await axios.put(`http://localhost:5000/api/admin/requests/${req.request_id}`, { reqstats: status });
+    await axios.put(`https://backend.cpceventscan.com/api/admin/requests/${req.request_id}`, { reqstats: status });
     const index = requests.value.findIndex((r) => r.request_id === req.request_id);
     if (index !== -1) requests.value[index].reqstats = status === 1 ? 'Approved' : 'Rejected';
 
@@ -608,6 +692,7 @@ const updateVolunteerStatus = async (req: any, status: number) => {
   }
 };
 </script>
+
 
 <style scoped>
 .toolbar-container::part(backdrop) {
@@ -763,8 +848,9 @@ h2{
 
 .requestTable th {
   background-color: #07055D;
-  color: white;
+  color: #ffe700;
   font-weight: bold;
+  font-weight: 800;
 }
 .requestTable tbody{
     color: #19191a;
@@ -772,6 +858,8 @@ h2{
 }
 .requestTable td{
     border: 1px solid #07055d !important;
+    font-size: 22px;
+    font-weight: 800;
 }
 .pagination-container {
   margin-top: 12px;
@@ -813,7 +901,7 @@ thead {
 
 thead th {
   padding: 10px;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
 tbody{

@@ -46,8 +46,6 @@
                 <tr>
                   <th>Event Name</th>
                   <th>Date</th>
-                  <th>Time In</th>
-                  <th>Time Out</th>
                   <th>Remarks</th>
                   <th>Status</th>
                 </tr>
@@ -56,8 +54,6 @@
                 <tr v-for="row in eventLogs" :key="row.attendance_id">
                   <td>{{ row.eventName }}</td>
                   <td>{{ row.date }}</td>
-                  <td>{{ formatTime(row.timeIn) }}</td>
-                  <td>{{ formatTime(row.timeOut) }}</td>
                   <td>{{ row.remarks }}</td>
                   <td>
                     <span
@@ -143,7 +139,7 @@ const initDataTable = () => {
 onMounted(async () => {
   try {
     const response = await axios.get(
-      "http://localhost:5000/api/attendance/me",
+      "https://backend.cpceventscan.com/api/attendance/me",
       { withCredentials: true }
     );
 

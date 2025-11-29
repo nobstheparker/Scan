@@ -32,13 +32,38 @@
             <!-- Event Date -->
             <ion-item>
               <ion-label position="stacked">Date of Event:</ion-label>
-              <ion-input type="date" :value="eventDate" readonly></ion-input>
+              <ion-input type="date" :value="eventDate" disabled></ion-input>
             </ion-item>
 
             <!-- Reason for Absence -->
             <ion-item>
               <ion-label position="stacked">Reason for Absence:</ion-label>
-              <ion-input v-model="reason" placeholder="Enter here"></ion-input>
+              <ion-input
+                v-model="reason"
+                placeholder="Enter here"
+                @keydown="(e) => {
+                  const allowedKeys = [
+                    'Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'
+                  ];
+
+                  // Allow navigation keys
+                  if (allowedKeys.includes(e.key)) return;
+
+                  // BLOCK space if input is empty or first character
+                  if (e.key === ' ') {
+                    if (!reason || reason.length === 0) {
+                      e.preventDefault();
+                      return;
+                    }
+                    return; // allow space only after the first character
+                  }
+
+                  // Allow only letters A–Z and a–z
+                  if (!/^[a-zA-Z]$/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }"
+              />
             </ion-item>
 
             <!-- Upload Documentation -->
@@ -54,14 +79,70 @@
 
             <!-- Parent/Guardian Name -->
             <ion-item>
-              <ion-label position="stacked">Full Name of Parent/Guardian:</ion-label>
-              <ion-input v-model="parentName" placeholder="Enter here"></ion-input>
-            </ion-item>
+            <ion-label position="stacked">Full Name of Parent/Guardian:</ion-label>
+            <ion-input
+                v-model="parentName"
+                placeholder="Enter here"
+                @keydown="(e) => {
+                  const allowedKeys = [
+                    'Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'
+                  ];
+
+                  // Allow navigation keys
+                  if (allowedKeys.includes(e.key)) return;
+
+                  // BLOCK space if input is empty or first character
+                  if (e.key === ' ') {
+                    if (!parentName || parentName.length === 0) {
+                      e.preventDefault();
+                      return;
+                    }
+                    return; // allow space only after the first character
+                  }
+
+                  // Allow only letters A–Z and a–z
+                  if (!/^[a-zA-Z]$/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }"
+              />
+          </ion-item>
 
             <!-- Contact Info -->
             <ion-item>
               <ion-label position="stacked">Contact Information:</ion-label>
-              <ion-input v-model="contactInfo" placeholder="Enter here"></ion-input>
+               <ion-input
+                v-model="contactInfo"
+                placeholder="Enter here"
+                type="tel"
+                @keydown="(e) => {
+                  const allowedKeys = [
+                    'Backspace','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'
+                  ];
+
+                  // Allow navigation keys
+                  if (allowedKeys.includes(e.key)) return;
+
+                  // Prevent typing beyond 11 characters
+                  if (contactInfo && contactInfo.length >= 11) {
+                    e.preventDefault();
+                    return;
+                  }
+
+                  // Prevent space as first character or when empty
+                  if (e.key === ' ') {
+                    if (!contactInfo || contactInfo.length === 0) {
+                      e.preventDefault();
+                      return;
+                    }
+                  }
+
+                  // Allow only digits
+                  if (!/^[0-9]$/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }"
+              />
             </ion-item>
 
             <!-- Agreement -->
@@ -190,7 +271,7 @@ const submitForm = async () => {
   try {
     // tell Axios to expect plain text response
     const response = await axios.post(
-      'http://localhost:5000/api/absence-request/apply',
+      'https://backend.cpceventscan.com/api/absence-request/apply',
       formData,
       { withCredentials: true }
     );

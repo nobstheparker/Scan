@@ -44,11 +44,15 @@
                 <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
               </ul>
             </li>
-            <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
-            <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
-            <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
-            <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
-            <li><router-link to="/account-center" class="sidebar-link">Account Center</router-link></li>
+            <template v-if="admin && admin.status !== 0">
+              <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+              <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+              <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+              <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+            </template>
+            <template v-if="admin && admin.status !== 2">
+              <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+            </template>
              <li>
                 <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
                     Log Out
@@ -57,7 +61,6 @@
           </ul>
         </div>
         <div class="main-content">
-          <ion-title class="regCourse">Registered Sections</ion-title>
 
           <ion-content class="ion-padding" style="--background: transparent;">
             <ion-row class="ion-align-items-center ion-justify-content-between" style="margin-bottom: 10px;">
@@ -78,18 +81,6 @@
               <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                 <thead>
                   <tr>
-                    <th style="cursor:pointer;" @click="sortData('sectionID')">
-                      Section ID
-                      <span v-if="sortColumn === 'sectionID'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th style="cursor:pointer;" @click="sortData('CourseCode')">
-                      Course Code
-                      <span v-if="sortColumn === 'CourseCode'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th style="cursor:pointer;" @click="sortData('YearLvl')">
-                      Year Level
-                      <span v-if="sortColumn === 'YearLvl'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
                     <th style="cursor:pointer;" @click="sortData('sec')">
                       Section
                       <span v-if="sortColumn === 'sec'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
@@ -99,9 +90,6 @@
                 </thead>
                 <tbody>
                   <tr v-for="sec in paginatedSection" :key="sec.sectionID">
-                    <td>{{ sec.sectionID }}</td>
-                    <td>{{ sec.CourseCode }}</td>
-                    <td>{{ sec.YearLvl }}</td>
                     <td>{{ sec.sec }}</td>
                     <td class="action-btn">
                       <ion-button @click="openModal(sec)" style="--background: #F1C204; --color: black;">Update</ion-button>
@@ -151,29 +139,37 @@
               </div>
               <div class="modal-body">
                 <ion-item>
-                  <ion-label position="floating">Course Code</ion-label>
-                  <select v-model="modalData.course_code" required style="width:100%; padding:8px;">
-                    <option disabled value="">Select Course</option>
-                    <option v-for="course in courses" :key="course.course_id" :value="String(course.course_id)">
-                      {{ course.course_code }}
-                    </option>
-                  </select>
-                </ion-item> 
-                <ion-item>
-                  <ion-label position="floating">Year Level</ion-label>
-                  <select v-model="modalData.year_level" required style="width:100%; padding:8px;">
-                    <option disabled value="">Select Year Level</option>
-                    <option v-for="year in yearLevels" :key="year.YearID" :value="String(year.YearID)">
-                      {{ year.YearLvl }}
-                    </option>
-                  </select>
-                </ion-item>
-                <ion-item>
                   <ion-label position="floating">Section Name</ion-label>
                   <ion-input
                     v-model="modalData.section_name"
                     ref="sectionInput"
-                  ></ion-input>
+                    @keydown="(e) => {
+                      const allowedKeys = ['Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'];
+                      const currentValue = modalData.section_name || '';
+
+                      // Allow navigation keys
+                      if (allowedKeys.includes(e.key)) return;
+
+                      // Prevent space as first character or double spaces
+                      if (e.key === ' ' || e.code === 'Space') {
+                        if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+                          e.preventDefault();
+                          return;
+                        }
+                        return; // allow single space
+                      }
+
+                      // Allow letters only
+                      if (!/^[a-zA-Z]$/.test(e.key)) e.preventDefault();
+                    }"
+                    @paste="(e) => {
+                      e.preventDefault();
+                      const pastedText = e.clipboardData?.getData('text') || '';
+                      // remove double spaces and trim
+                      const cleaned = pastedText.replace(/\s{2,}/g, ' ').trim();
+                      modalData.section_name += cleaned;
+                    }"
+                  />
                 </ion-item>
               </div>
               <div class="modal-footer">
@@ -237,8 +233,6 @@ const section = ref<SectionData[]>([]);
 const openModal = (sec: SectionData) => {
   modalData.value = {
     section_id: sec.sectionID,
-    course_code: sec.CourseID,
-    year_level: sec.YearID,
     section_name: sec.sec,
   };
   isModalOpen.value = true;
@@ -253,16 +247,14 @@ const closeModal = () => {
 };
 
 const saveSectionUpdate = async () => {
-  if (!modalData.value.course_code || !modalData.value.year_level || !modalData.value.section_name) {
+  if ( !modalData.value.section_name) {
     Swal.fire('Error', 'Please complete all fields.', 'error');
     return;
   }
 
   isSaving.value = true;
   try {
-    await axios.put(`http://localhost:5000/api/sections/update/${modalData.value.section_id}`, {
-      courseId: Number(modalData.value.course_code),
-      yearId: Number(modalData.value.year_level),
+    await axios.put(`https://backend.cpceventscan.com/api/sections/update/${modalData.value.section_id}`, {
       sectionName: modalData.value.section_name
     });
     Swal.fire({
@@ -307,7 +299,7 @@ const saveSectionUpdate = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
       router.push('/adminLogIn'); // redirect to login page
     } catch (err) {
       console.error(err);
@@ -344,7 +336,7 @@ interface SectionData {
 
 const fetchSections = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/sections/list');
+    const res = await axios.get('https://backend.cpceventscan.com/api/sections/list');
     section.value = res.data.sections.map((sec: any) => ({
       sectionID: sec.section_id,
       CourseID: String(sec.course_id),  
@@ -361,7 +353,7 @@ const fetchSections = async () => {
 
 const fetchCourses = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/courses/list');
+    const res = await axios.get('https://backend.cpceventscan.com/api/courses/list');
     courses.value = res.data.courses;
   } catch (error) {
     console.error('Failed to fetch courses:', error);
@@ -370,14 +362,30 @@ const fetchCourses = async () => {
 
 const fetchYearLevels = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/year-level/list');
+    const res = await axios.get('https://backend.cpceventscan.com/api/year-level/list');
     yearLevels.value = res.data.yearLevels;
   } catch (error) {
     console.error('Failed to fetch year levels:', error);
   }
 };
 
-onMounted(() => {
+const admin = ref<any>(null);
+
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', {
+      withCredentials: true
+    });
+
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+    } else {
+      router.replace('/adminLogIn'); // redirect if not logged in
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
+  }
   fetchSections();
   fetchCourses();
   fetchYearLevels();
@@ -753,6 +761,8 @@ select{
 
 .bootstrap-modal .modal-body {
   padding: 1rem;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .bootstrap-modal .modal-footer {
@@ -775,7 +785,7 @@ select{
     --padding-start:0px
 }
 .bootstrap-modal {
-  --height: 450px !important;
+  --height: 260px !important;
 }
 .bootstrap-modal select {
   width: 100%;

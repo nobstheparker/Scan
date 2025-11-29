@@ -1,4 +1,9 @@
+const moment = require('moment-timezone');
 const db = require('../config/db');
+
+function getPHTime() {
+  return moment().tz('Asia/Manila').format('YYYY-MM-DD HH:mm:ss');
+}
 
 // Create attendance record
 function createAttendance(student_id, event_id) {
@@ -10,53 +15,57 @@ function createAttendance(student_id, event_id) {
 
 // Update time in
 function updateTimeIn(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET time_in = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET time_in = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
 
 // Update trivia time in
 function updateTriviaTimeIn(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET trivia_time_in = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET trivia_time_in = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
 
 // Update time out
 function updateTimeOut(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET time_out = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET time_out = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
 
 // Update afternoon time in
 function updateAfternoonTimeIn(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET afternoon_time_in = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET afternoon_time_in = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
 
 // Update afternoon trivia time in
 function updateAfternoonTriviaTimeIn(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET afternoon_trivia_time_in = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET afternoon_trivia_time_in = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
 
 // Update afternoon time out
 function updateAfternoonTimeOut(attendance_id) {
+  const phTime = getPHTime();
   return db.execute(
-    'UPDATE event_attendance SET afternoon_time_out = NOW() WHERE attendance_id = ?',
-    [attendance_id]
+    'UPDATE event_attendance SET afternoon_time_out = ? WHERE attendance_id = ?',
+    [phTime, attendance_id]
   );
 }
-
-
 // Get attendance by event and optional student
 function getByEvent(event_id, student_id = null) {
   let sql = 'SELECT * FROM event_attendance WHERE id = ?';
@@ -100,133 +109,269 @@ function getEventAttendanceSummary() {
     DATE_FORMAT(e.start_date_time, '%Y-%m-%d') AS eventDate,
     e.start_date_time,
     e.end_date_time,
+
     CASE 
         WHEN NOW() > e.end_date_time THEN 'Completed'
         WHEN NOW() BETWEEN e.start_date_time AND e.end_date_time THEN 'Ongoing'
         ELSE 'Upcoming'
     END AS eventStats,
-    SUM(CASE WHEN ea.time_in IS NOT NULL THEN 1 ELSE 0 END) AS totalAttendees,
+
+    -- ✅ Total students who have attendance or absence record
+    COUNT(DISTINCT ea.student_id) AS totalAttendees,
+
+    -- ✅ Complete attendance: all times present
     SUM(CASE 
-        WHEN (ea.time_in IS NOT NULL AND ea.time_out IS NOT NULL AND ea.trivia_time_in IS NOT NULL) 
+        WHEN ea.time_in IS NOT NULL 
+         AND ea.time_out IS NOT NULL 
+         AND ea.trivia_time_in IS NOT NULL 
         THEN 1 
         ELSE 0 
     END) AS completeAttendance,
+
+    -- ✅ Incomplete attendance: partial attendance
     SUM(CASE 
-        WHEN ea.time_in IS NULL 
-             OR ea.time_out IS NULL 
-             OR ea.trivia_time_in IS NULL 
+        WHEN (ea.time_in IS NOT NULL OR ea.time_out IS NOT NULL OR ea.trivia_time_in IS NOT NULL)
+         AND NOT (ea.time_in IS NOT NULL 
+              AND ea.time_out IS NOT NULL 
+              AND ea.trivia_time_in IS NOT NULL)
         THEN 1 
         ELSE 0 
     END) AS incompleteAttendance,
-    SUM(CASE WHEN ea.time_in IS NULL THEN 1 ELSE 0 END) AS totalAbsences,
-    COUNT(ea.id) AS totalRecords
+
+    -- ✅ Absence: no attendance record AND (optional) absence request logic
+    SUM(CASE 
+        WHEN ea.attendance_id IS NULL 
+             AND sr.request_id IS NULL 
+        THEN 0  -- No attendance and no absence request → not counted
+        WHEN ea.attendance_id IS NULL 
+             AND sr.request_id IS NOT NULL 
+        THEN 1  -- Absence request exists → count as absence
+        WHEN ea.time_in IS NULL 
+             AND ea.time_out IS NULL 
+             AND ea.trivia_time_in IS NULL 
+        THEN 1  -- No check-ins → absence
+        ELSE 0 
+    END) AS totalAbsences,
+
+    COUNT(ea.attendance_id) AS totalRecords
+
 FROM events e
-LEFT JOIN event_attendance ea ON ea.id = e.id  
+LEFT JOIN event_attendance ea 
+    ON ea.id = e.id
+LEFT JOIN student_request sr 
+    ON sr.id = e.id 
+   AND sr.status IN (0, 1, 2)  -- Pending, Approved, or Rejected (adjust as needed)
 GROUP BY e.id, e.event_name, e.start_date_time, e.end_date_time
-ORDER BY e.start_date_time DESC;`
+ORDER BY e.start_date_time DESC;;
+`
   );
 }
 
 function getEventDetails(event_id) {
   return db.execute(
     `SELECT 
-    ea.attendance_id,
-    s.student_id,
-    CONCAT(s.first_name, ' ', s.last_name) AS studName,
-    CONCAT(c.course_code, ' ', y.year_level, ' ', sec.section_name) AS progYearSec,
+    attendance_id,
+    event_name, event_description, start_date_time, end_date_time, id AS event_id,
+    student_id,
+    studName,
+    progYearSec,
+    timeIn,
+    midEventcheck,
+    timeOut,
+    afternoontimeIn,
+    afternoonmidEventcheck,
+    afternoontimeOut,
+    absenceReqStatus,
+    volunteerReqStatus,
+    volunteerAppId,
+    absence_requests_id,
+    absenceReason,
+    absenceDocumentation,
+    absenceSubmissionDate,
+    absenceParentName,
+    absenceContactInfo,
+    absenceAgreement,
+    remarks,
+    attendanceStats,
+    canSettle
+FROM (
+    -- Students with attendance records (may or may not have absence requests)
+    SELECT 
+        ea.attendance_id,
+        ev.event_name, ev.event_description, ev.start_date_time, ev.end_date_time, ev.id,
+        s.student_id,
+        CONCAT(s.first_name, ' ', s.last_name) AS studName,
+        CONCAT(c.course_code, ' ', y.year_level, ' ', sec.section_name) AS progYearSec,
+        DATE_FORMAT(ea.time_in, '%h:%i %p') AS timeIn,
+        CASE 
+            WHEN ea.trivia_time_in = '1900-01-01 00:00:00' THEN 'Missed'
+            ELSE DATE_FORMAT(ea.trivia_time_in, '%h:%i %p')
+        END AS midEventcheck,
+        DATE_FORMAT(ea.time_out, '%h:%i %p') AS timeOut,
+        DATE_FORMAT(ea.afternoon_time_in, '%h:%i %p') AS afternoontimeIn,
+        CASE 
+            WHEN ea.afternoon_trivia_time_in = '1900-01-01 00:00:00' THEN 'Missed'
+            ELSE DATE_FORMAT(ea.afternoon_trivia_time_in, '%h:%i %p')
+        END AS afternoonmidEventcheck,
+        DATE_FORMAT(ea.afternoon_time_out, '%h:%i %p') AS afternoontimeOut,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL THEN
+                CASE sr.status
+                    WHEN 2 THEN 'Rejected'
+                    WHEN 1 THEN 'Approved'
+                    WHEN 0 THEN 'Pending'
+                    ELSE 'N/A'
+                END
+            ELSE 'N/A'
+        END AS absenceReqStatus,
+        CASE 
+            WHEN sr.volunteered_id IS NOT NULL THEN
+                CASE sr.status
+                    WHEN 2 THEN 'Rejected'
+                    WHEN 1 THEN 'Approved'
+                    WHEN 0 THEN 'Pending'
+                    ELSE 'N/A'
+                END
+            ELSE 'N/A'
+        END AS volunteerReqStatus,
+        sr.volunteered_id AS volunteerAppId,
+        sr.absence_requests_id AS absence_requests_id,
+        ar.reason AS absenceReason,
+        ar.documentation AS absenceDocumentation,
+        DATE_FORMAT(ar.submission_date, '%Y-%m-%d') AS absenceSubmissionDate,
+        ar.parent_name AS absenceParentName,
+        ar.contact_info AS absenceContactInfo,
+        ar.agreement AS absenceAgreement,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL AND sr.status = 1 THEN 'Excused'
+            WHEN ea.time_in IS NOT NULL 
+             AND ea.trivia_time_in IS NOT NULL 
+             AND ea.time_out IS NOT NULL 
+             AND ea.afternoon_time_in IS NOT NULL 
+             AND ea.afternoon_trivia_time_in IS NOT NULL 
+             AND ea.afternoon_time_out IS NOT NULL 
+            THEN 'Present'
+            WHEN ev.end_date_time < NOW() 
+             AND ea.time_in IS NULL 
+             AND ea.trivia_time_in IS NULL 
+             AND ea.time_out IS NULL 
+             AND ea.afternoon_time_in IS NULL 
+             AND ea.afternoon_trivia_time_in IS NULL 
+             AND ea.afternoon_time_out IS NULL 
+            THEN 'Missed'
+            ELSE ea.remarks
+        END AS remarks,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL AND sr.status = 1 THEN 'Settled'
+            WHEN ea.status = 1 THEN 'Settled'
+            WHEN ea.status = 2 THEN 'Excused'
+            ELSE 'Unsettled'
+        END AS attendanceStats,
+        CASE
+            WHEN ea.status != 1 THEN 1
+            ELSE 0
+        END AS canSettle
+    FROM event_attendance ea
+    JOIN students s ON ea.student_id = s.student_id
+    LEFT JOIN courses c ON s.course_id = c.course_id
+    LEFT JOIN year_levels y ON s.year_id = y.year_id
+    LEFT JOIN sections sec ON s.section_id = sec.section_id
+    JOIN events ev ON ea.id = ev.id
+    LEFT JOIN student_request sr ON ea.student_id = sr.student_id AND sr.id = ea.id
+    LEFT JOIN absence_requests ar ON sr.absence_requests_id = ar.absence_requests_id AND ar.id = ea.id
+    WHERE ea.id = ?
 
-    -- Format times
-    DATE_FORMAT(ea.time_in, '%h:%i %p') AS timeIn,
-    DATE_FORMAT(ea.trivia_time_in, '%h:%i %p') AS midEventcheck,
-    DATE_FORMAT(ea.time_out, '%h:%i %p') AS timeOut,
-    DATE_FORMAT(ea.afternoon_time_in, '%h:%i %p') AS afternoontimeIn,
-    DATE_FORMAT(ea.afternoon_trivia_time_in, '%h:%i %p') AS afternoonmidEventcheck,
-    DATE_FORMAT(ea.afternoon_time_out, '%h:%i %p') AS afternoontimeOut,
-    ea.absence_request AS absenceReq,
-    
-    -- Remarks logic
-    CASE 
-        WHEN ea.time_in IS NOT NULL 
-         AND ea.trivia_time_in IS NOT NULL 
-         AND ea.time_out IS NOT NULL 
-         AND ea.afternoon_time_in IS NOT NULL 
-         AND ea.afternoon_trivia_time_in IS NOT NULL 
-         AND ea.afternoon_time_out IS NOT NULL 
-        THEN 'Present'
-        WHEN ev.end_date_time < NOW() 
-         AND ea.time_in IS NULL 
-         AND ea.trivia_time_in IS NULL 
-         AND ea.time_out IS NULL 
-         AND ea.afternoon_time_in IS NULL 
-         AND ea.afternoon_trivia_time_in IS NULL 
-         AND ea.afternoon_time_out IS NULL 
-        THEN 'Missed'
-        ELSE ea.remarks
-    END AS remarks,
+    UNION ALL
 
-    -- Attendance Status logic
-    CASE 
-        WHEN ea.status = 1 THEN 'Settled'
-        WHEN ea.time_in IS NOT NULL 
-         AND ea.trivia_time_in IS NOT NULL 
-         AND ea.time_out IS NOT NULL 
-         AND ea.afternoon_time_in IS NOT NULL 
-         AND ea.afternoon_trivia_time_in IS NOT NULL
-         AND ea.afternoon_time_out IS NOT NULL 
-        THEN 'Complete'
-        WHEN ea.status = 2 THEN 'Excused'
-        ELSE 'Unsettled'
-    END AS attendanceStats,
-
-    CASE
-        WHEN ea.status != 1 THEN 1
-        ELSE 0
-    END AS canSettle,
-
-    -- Event details with formatted date
-    ev.id AS eventId,
-    ev.event_name,
-    DATE_FORMAT(ev.start_date_time, '%M %d, %Y %h:%i %p') AS startDateTime,
-    DATE_FORMAT(ev.end_date_time, '%M %d, %Y %h:%i %p') AS endDateTime,
-
-    -- Program attendance stats
-    (SELECT COUNT(*) 
-     FROM students st 
-     WHERE st.course_id = s.course_id) AS totalStudentsInCourse,
-
-    (SELECT COUNT(*) 
-     FROM event_attendance ea2
-     JOIN students st2 ON ea2.student_id = st2.student_id
-     WHERE ea2.id = ea.id 
-       AND st2.course_id = s.course_id
-       AND ea2.time_in IS NOT NULL 
-    ) AS attendedStudents,
-
-    ROUND(
-      (
-        (SELECT COUNT(*) 
-         FROM event_attendance ea2
-         JOIN students st2 ON ea2.student_id = st2.student_id
-         WHERE ea2.id = ea.id 
-           AND st2.course_id = s.course_id
-           AND ea2.time_in IS NOT NULL 
-        ) / 
-        (SELECT COUNT(*) 
-         FROM students st 
-         WHERE st.course_id = s.course_id
-        )
-      ) * 100, 2
-    ) AS programAttendanceRate
-
-FROM event_attendance ea
-JOIN students s ON ea.student_id = s.student_id
-LEFT JOIN courses c ON s.course_id = c.course_id
-LEFT JOIN year_levels y ON s.year_id = y.year_id
-LEFT JOIN sections sec ON s.section_id = sec.section_id
-JOIN events ev ON ea.id = ev.id
-WHERE ea.id = ?;
+    -- Students with absence requests (may or may not have attendance records)
+    SELECT 
+        ea.attendance_id,
+        ev.event_name, ev.event_description, ev.start_date_time, ev.end_date_time, ev.id,
+        s.student_id,
+        CONCAT(s.first_name, ' ', s.last_name) AS studName,
+        CONCAT(c.course_code, ' ', y.year_level, ' ', sec.section_name) AS progYearSec,
+        DATE_FORMAT(ea.time_in, '%h:%i %p') AS timeIn,
+        CASE 
+            WHEN ea.trivia_time_in = '1900-01-01 00:00:00' THEN 'Missed'
+            ELSE DATE_FORMAT(ea.trivia_time_in, '%h:%i %p')
+        END AS midEventcheck,
+        DATE_FORMAT(ea.time_out, '%h:%i %p') AS timeOut,
+        DATE_FORMAT(ea.afternoon_time_in, '%h:%i %p') AS afternoontimeIn,
+        CASE 
+            WHEN ea.afternoon_trivia_time_in = '1900-01-01 00:00:00' THEN 'Missed'
+            ELSE DATE_FORMAT(ea.afternoon_trivia_time_in, '%h:%i %p')
+        END AS afternoonmidEventcheck,
+        DATE_FORMAT(ea.afternoon_time_out, '%h:%i %p') AS afternoontimeOut,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL THEN
+                CASE sr.status
+                    WHEN 2 THEN 'Rejected'
+                    WHEN 1 THEN 'Approved'
+                    WHEN 0 THEN 'Pending'
+                    ELSE 'N/A'
+                END
+            ELSE 'N/A'
+        END AS absenceReqStatus,
+        CASE 
+            WHEN sr.volunteered_id IS NOT NULL THEN
+                CASE sr.status
+                    WHEN 2 THEN 'Rejected'
+                    WHEN 1 THEN 'Approved'
+                    WHEN 0 THEN 'Pending'
+                    ELSE 'N/A'
+                END
+            ELSE 'N/A'
+        END AS volunteerReqStatus,
+        sr.volunteered_id AS volunteerAppId,
+        sr.absence_requests_id AS absence_requests_id,
+        ar.reason AS absenceReason,
+        ar.documentation AS absenceDocumentation,
+        DATE_FORMAT(ar.submission_date, '%Y-%m-%d') AS absenceSubmissionDate,
+        ar.parent_name AS absenceParentName,
+        ar.contact_info AS absenceContactInfo,
+        ar.agreement AS absenceAgreement,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL AND sr.status = 1 THEN 'Excused'
+            WHEN ea.time_in IS NOT NULL 
+             AND ea.trivia_time_in IS NOT NULL 
+             AND ea.time_out IS NOT NULL 
+             AND ea.afternoon_time_in IS NOT NULL 
+             AND ea.afternoon_trivia_time_in IS NOT NULL 
+             AND ea.afternoon_time_out IS NOT NULL 
+            THEN 'Present'
+            WHEN ev.end_date_time < NOW() 
+             AND ea.time_in IS NULL 
+             AND ea.trivia_time_in IS NULL 
+             AND ea.time_out IS NULL 
+             AND ea.afternoon_time_in IS NULL 
+             AND ea.afternoon_trivia_time_in IS NULL 
+             AND ea.afternoon_time_out IS NULL 
+            THEN 'Missed'
+            ELSE ea.remarks
+        END AS remarks,
+        CASE 
+            WHEN sr.absence_requests_id IS NOT NULL AND sr.status = 1 THEN 'Settled'
+            WHEN ea.status = 1 THEN 'Settled'
+            WHEN ea.status = 2 THEN 'Excused'
+            ELSE 'Unsettled'
+        END AS attendanceStats,
+        CASE
+            WHEN ea.status != 1 THEN 1
+            ELSE 0
+        END AS canSettle
+    FROM absence_requests ar
+    LEFT JOIN event_attendance ea ON ar.student_id = ea.student_id AND ar.id = ea.id
+    LEFT JOIN students s ON ar.student_id = s.student_id
+    LEFT JOIN courses c ON s.course_id = c.course_id
+    LEFT JOIN year_levels y ON s.year_id = y.year_id
+    LEFT JOIN sections sec ON s.section_id = sec.section_id
+    LEFT JOIN events ev ON ar.id = ev.id
+    LEFT JOIN student_request sr ON ar.student_id = sr.student_id AND sr.id = ar.id
+    WHERE ar.id = ?
+) AS combined
+GROUP BY student_id;
 `,
-    [event_id]
+    [event_id, event_id]
   );
 }
 function settleAttendance(attendance_id) {
@@ -288,6 +433,7 @@ function updateAttendanceControls(eventID, settings) {
     afternoon_time_out: settings.afternoon_time_out ? 1 : 0,
     feedback_form: settings.feedback_form ? 1 : 0,
   };
+  
 
   return db.execute(
     `UPDATE attendance_controls SET 
@@ -311,6 +457,21 @@ function updateAttendanceControls(eventID, settings) {
     ]
   );
 }
+// Mark morning trivia as missed for a specific student
+function updateMorningTriviaMissed(attendanceId) {
+  return db.execute(
+    "UPDATE event_attendance SET trivia_time_in = '1900-01-01 00:00:00' WHERE attendance_id = ?",
+    [attendanceId]
+  );
+}
+
+// Mark afternoon trivia as missed for a specific student
+function updateAfternoonTriviaMissed(attendanceId) {
+  return db.execute(
+    "UPDATE event_attendance SET afternoon_trivia_time_in = '1900-01-01 00:00:00' WHERE attendance_id = ?",
+    [attendanceId]
+  );
+}
 
 module.exports = {
   createAttendance,
@@ -328,5 +489,8 @@ module.exports = {
   updateAfternoonTimeIn,
   updateAfternoonTriviaTimeIn,
   updateAfternoonTimeOut,
-  getAttendanceControlsByEvent
+  getAttendanceControlsByEvent,
+  updateMorningTriviaMissed,
+  updateAfternoonTriviaMissed
 };
+

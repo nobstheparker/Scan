@@ -15,7 +15,7 @@
           <!-- Top bar -->
           <div class="header-bottom">
             <IonButtons slot="start">
-              <IonBackButton defaultHref="/profile" />
+              <IonBackButton defaultHref="/profile" text="" style="color: white;" />
             </IonButtons>
             <IonTitle class="event-title">VOLUNTEER APPLICATION</IonTitle>
           </div>
@@ -191,7 +191,7 @@ const selectedRequest = ref<VolunteerApplication | null>(null);
 let dataTable: any = null;
 const fetchVolunteerApplications = async () => {
   try {
-    const res = await axios.get("http://localhost:5000/api/myvolunteers", { withCredentials: true });
+    const res = await axios.get("https://backend.cpceventscan.com/api/myvolunteers", { withCredentials: true });
 
     const statusMap: Record<number, string> = {
       0: "Pending",
@@ -271,7 +271,7 @@ async function onCancel(row: VolunteerApplication) {
   if (result.isConfirmed) {
     try {
 
-      await axios.delete(`http://localhost:5000/api/volunteers/${row.volunteered_id}`, { withCredentials: true });
+      await axios.delete(`https://backend.cpceventscan.com/api/volunteers/${row.volunteered_id}`, { withCredentials: true });
 
       Swal.fire({ 
         title: 'Cancelled!', 
@@ -646,7 +646,7 @@ table {
     --padding-start:0px
 }
 .bootstrap-modal {
-  --height: 450px !important;
+  --height: auto !important;
   padding: 10px;
 }
 .bootstrap-modal select {

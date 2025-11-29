@@ -169,17 +169,27 @@ const loginStudent = async (req, res) => {
 
   try {
     const [rows] = await db.execute(`
-      SELECT s.*, c.course_code, sec.section_name, yl.year_level, tf.status AS twofa_status
-      FROM students s
-      LEFT JOIN courses c ON s.course_id = c.course_id
-      LEFT JOIN sections sec ON s.section_id = sec.section_id
-      LEFT JOIN year_levels yl ON s.year_id = yl.year_id
-      LEFT JOIN two_factor tf ON s.student_id = tf.student_id
-      WHERE s.student_id = ?
+      SELECT 
+        s.*, 
+        c.course_code, 
+        sec.section_name, 
+        yl.year_level, 
+        tf.status AS twofa_status,
+        fi.id AS face_image_id,
+        fi.image AS face_image,
+        fi.created_at AS face_image_created_at,
+        fi.luxand_id AS face_luxand_id
+    FROM students s
+    LEFT JOIN courses c ON s.course_id = c.course_id
+    LEFT JOIN sections sec ON s.section_id = sec.section_id
+    LEFT JOIN year_levels yl ON s.year_id = yl.year_id
+    LEFT JOIN two_factor tf ON s.student_id = tf.student_id
+    LEFT JOIN face_images fi ON s.student_id = fi.student_id
+    WHERE s.student_id = ? and s.status = 0;
     `, [student_id]);
 
     const student = rows[0];
-    if (!student) return res.status(401).json({ message: 'Invalid credentials' });
+    if (!student) return res.status(401).json({ message: 'Deactivated Account!' });
 
     const isMatch = await bcrypt.compare(password, student.password);
     if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
@@ -316,8 +326,109 @@ const resendTwoFactorCode = async (req, res) => {
     res.status(500).json({ message: 'Failed to resend code' });
   }
 };
+// Count total students
+const countStudents = async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT COUNT(*) AS total FROM students');
+    res.json({ total: rows[0].total });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Error counting students' });
+  }
+};
+
+const getAttendanceLogs = async (req, res) => {
+  const studentId = req.params.student_id;
+  try {
+    const [rows] = await db.query(
+      `SELECT 
+    e.id AS event_id,
+    e.event_name,
+    DATE_FORMAT(e.start_date_time, '%Y-%m-%d %l:%i %p') AS start_date_time_formatted,
+    DATE_FORMAT(e.end_date_time, '%Y-%m-%d %l:%i %p') AS end_date_time_formatted,
+
+    MAX(s.student_id) AS student_id,
+    MAX(s.first_name) AS first_name,
+    MAX(s.last_name) AS last_name,
+
+    MAX(a.attendance_id) AS attendance_id,
+    CASE MAX(a.status)
+        WHEN 0 THEN 'Unsettled'
+        WHEN 1 THEN 'Settled'
+        ELSE 'No Attendance'
+    END AS attendance_status,
+
+    -- Morning times
+    CASE 
+        WHEN MAX(a.time_in) IS NULL THEN 'No Record'
+        ELSE DATE_FORMAT(MAX(a.time_in), '%l:%i %p')
+    END AS time_in_formatted,
+
+    CASE 
+        WHEN MAX(a.trivia_time_in) = '1900-01-01 00:00:00' THEN 'Missed'
+        WHEN MAX(a.trivia_time_in) IS NOT NULL THEN DATE_FORMAT(MAX(a.trivia_time_in), '%l:%i %p')
+        ELSE 'No Record'
+    END AS trivia_time_in_formatted,
+
+    CASE 
+        WHEN MAX(a.time_out) IS NULL THEN 'No Record'
+        ELSE DATE_FORMAT(MAX(a.time_out), '%l:%i %p')
+    END AS time_out_formatted,
+
+    -- Afternoon times
+    CASE 
+        WHEN MAX(a.afternoon_time_in) IS NULL THEN 'No Record'
+        ELSE DATE_FORMAT(MAX(a.afternoon_time_in), '%l:%i %p')
+    END AS afternoon_time_in_formatted,
+
+    CASE 
+        WHEN MAX(a.afternoon_trivia_time_in) = '1900-01-01 00:00:00' THEN 'Missed'
+        WHEN MAX(a.afternoon_trivia_time_in) IS NOT NULL THEN DATE_FORMAT(MAX(a.afternoon_trivia_time_in), '%l:%i %p')
+        ELSE 'No Record'
+    END AS afternoon_trivia_time_in_formatted,
+
+    CASE 
+        WHEN MAX(a.afternoon_time_out) IS NULL THEN 'No Record'
+        ELSE DATE_FORMAT(MAX(a.afternoon_time_out), '%l:%i %p')
+    END AS afternoon_time_out_formatted,
+
+    MAX(a.remarks) AS remarks,
+    MAX(a.absence_request) AS absence_request,
+
+    MAX(sr.request_id) AS request_id,
+    MAX(sr.absence_requests_id) AS absence_requests_id,
+    CASE MAX(sr.status)
+        WHEN 2 THEN 'Rejected'
+        WHEN 1 THEN 'Approved'
+        WHEN 0 THEN 'Pending'
+        ELSE 'No Request'
+    END AS request_status
+
+FROM events e
+CROSS JOIN (SELECT 20220773 AS student_id) AS target_student
+LEFT JOIN students s 
+    ON s.student_id = target_student.student_id
+LEFT JOIN event_attendance a 
+    ON a.id = e.id 
+    AND a.student_id = target_student.student_id
+LEFT JOIN student_request sr 
+    ON sr.id = e.id                 
+    AND sr.student_id = target_student.student_id
+GROUP BY e.id
+ORDER BY e.start_date_time DESC`,
+      [studentId]
+    );
+
+    res.json({ attendanceLogs: rows });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Failed to fetch attendance logs' });
+  }
+};
 
 module.exports = {
+  getAttendanceLogs,
+  countStudents,
   registerStudent,
   getAllStudents,
   deactivateStudent,
@@ -330,3 +441,6 @@ module.exports = {
   verifyTwoFA,
   resendTwoFactorCode,
 };
+
+
+

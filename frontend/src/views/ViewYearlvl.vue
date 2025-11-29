@@ -44,11 +44,15 @@
                 <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
               </ul>
             </li>
-            <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
-            <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
-            <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
-            <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
-            <li><router-link to="/account-center" class="sidebar-link">Account Center</router-link></li>
+             <template v-if="admin && admin.status !== 0">
+              <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+              <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+              <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+              <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+            </template>
+            <template v-if="admin && admin.status !== 2">
+              <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+            </template>
             <li>
                 <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
                     Log Out
@@ -58,7 +62,6 @@
         </div>
         <!-- Main Content -->
         <div class="main-content">
-          <ion-title class="regCourse">Registered Year Level</ion-title>
           <ion-content class="ion-padding" style="--background: transparent;">
             <ion-row class="ion-align-items-center ion-justify-content-between" style="margin-bottom: 10px;">
               <ion-col size="7">
@@ -78,12 +81,6 @@
               <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                 <thead>
                   <tr>
-                    <th @click="sortData('YearID')" style="cursor: pointer;">
-                      Year ID <span v-if="sortColumn === 'YearID'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th @click="sortData('CourseCode')" style="cursor: pointer;">
-                      Course Code <span v-if="sortColumn === 'CourseCode'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
                     <th @click="sortData('YearLvl')" style="cursor: pointer;">
                       Year Level <span v-if="sortColumn === 'YearLvl'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
                     </th>
@@ -92,8 +89,6 @@
                 </thead>
                 <tbody>
                   <tr v-for="item in paginatedYears" :key="item.YearID">
-                    <td>{{ item.YearID }}</td>
-                    <td>{{ item.CourseCode }}</td>
                     <td>{{ item.YearLvl }}</td>
                     <td class="act-btn" style="display: flex;">
                       <ion-button size="small" fill="solid" style="--background: #F1C204; --color: black;" @click="openEditModal(item)">Update</ion-button>
@@ -128,21 +123,23 @@
               </div>
               <div class="modal-body">
                 <ion-item>
-                  <ion-label position="floating">Course Code</ion-label>
-                  <select v-model="selectedCourseId" required>
-                    <option disabled value="">Select Course</option>
-                    <option
-                      v-for="course in courses"
-                      :key="course.course_id"
-                      :value="course.course_id"
-                    >
-                      {{ course.course_code }}
-                    </option>
-                  </select>
-                </ion-item>
-                <ion-item>
                   <ion-label position="floating">Year Level</ion-label>
-                  <ion-input v-model="newYearLvl" />
+                  <ion-input
+                    v-model="newYearLvl"
+                    maxlength="1"
+                    placeholder="Enter year level (1-4)"
+                    @keydown="(e) => {
+                      const allowedKeys = ['Backspace','Tab','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Home','End'];
+                      if (allowedKeys.includes(e.key)) return;
+
+                      // Only allow numbers 1-4
+                      if (!/^[1-4]$/.test(e.key)) e.preventDefault();
+                    }"
+                    @paste="(e) => {
+                      e.preventDefault(); // prevent pasting
+                    }"
+                  />
+
                 </ion-item>
               </div>
               <div class="modal-footer">
@@ -182,7 +179,7 @@ import {
   IonInput,
 } from '@ionic/vue';
 import { notifications } from 'ionicons/icons';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import Swal from 'sweetalert2';
@@ -214,9 +211,8 @@ const closeModal = () => {
 
 const fetchYearLevels = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/year-level/list');
+    const res = await axios.get('https://backend.cpceventscan.com/api/year-level/list');
     year.value = res.data.yearLevels;
-    courses.value = [...new Set(res.data.yearLevels.map(item => item.CourseCode).filter(Boolean))];
   } catch (error) {
     console.error(error);
   }
@@ -226,8 +222,7 @@ fetchYearLevels();
 
 const fetchCourses = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/courses/list');
-    courses.value = res.data.courses;
+    const res = await axios.get('https://backend.cpceventscan.com/api/courses/list');
   } catch (error) {
     console.error('Failed to fetch courses:', error);
     Swal.fire('Error', 'Failed to load courses.', 'error');
@@ -247,15 +242,13 @@ const toggleEventMenu = () => (showEventMenu.value = !showEventMenu.value);
 const openEditModal = (item: YearLevel) => {
   selectedYear.value = { ...item };
   newYearLvl.value = item.YearLvl;
-  selectedCourseId.value = item.CourseID;  // ✅ Use CourseID here from API result
   isModalOpen.value = true;
 };
 
 const updateYearLevel = async () => {
   if (!selectedYear.value) return;
   try {
-    await axios.put(`http://localhost:5000/api/year-level/update/${selectedYear.value.YearID}`, {
-      courseId: selectedCourseId.value,  
+    await axios.put(`https://backend.cpceventscan.com/api/year-level/update/${selectedYear.value.YearID}`, {
       yearLevel: newYearLvl.value  
     });
 
@@ -300,7 +293,7 @@ const updateYearLevel = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
       router.push('/adminLogIn'); // redirect to login page
     } catch (err) {
       console.error(err);
@@ -357,6 +350,24 @@ const sortData = (column: keyof YearLevel) => {
 const filterData = () => {
   currentPage.value = 1;
 };
+const admin = ref<any>(null);
+
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', {
+      withCredentials: true
+    });
+
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+    } else {
+      router.replace('/adminLogIn'); 
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
+  }
+});
 </script>
 
 <style scoped>
@@ -670,6 +681,7 @@ table th {
 
 .bootstrap-modal .modal-body {
   padding: 1rem;
+  padding-top: 0;
 }
 
 .bootstrap-modal .modal-footer {
@@ -692,7 +704,7 @@ table th {
     --padding-start:0px
 }
 .bootstrap-modal {
-  --height: 400px !important;
+  --height: 260px !important;
 }
 .bootstrap-modal select {
   width: 100%;

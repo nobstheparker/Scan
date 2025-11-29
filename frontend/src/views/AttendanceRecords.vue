@@ -12,14 +12,12 @@
 
     <ion-content class="ad-background">
       <div class="content-wrapper">
-        <!-- Sidebar (UNCHANGED) -->
+        <!-- Sidebar -->
         <div class="sidebar">
           <router-link to="/dashboard" class="sidebar-title">Dashboard</router-link>
           <ul>
             <li>
-              <div class="sidebar-link" @click="toggleStudentMenu">
-                Student Management
-              </div>
+              <div class="sidebar-link" @click="toggleStudentMenu">Student Management</div>
               <ul v-show="showStudentMenu">
                 <li><router-link to="/register" class="sub">Register Student</router-link></li>
                 <li><router-link to="/view" class="sub">View & Manage Students</router-link></li>
@@ -28,9 +26,7 @@
               </ul>
             </li>
             <li>
-              <div class="sidebar-link" @click="toggleAcadMenu">
-                Academic Curriculum
-              </div>
+              <div class="sidebar-link" @click="toggleAcadMenu">Academic Curriculum</div>
               <ul v-show="showAcadMenu">
                 <li><router-link to="/register-course" class="sub">Register Course</router-link></li>
                 <li><router-link to="/view-course" class="sub">View Courses</router-link></li>
@@ -41,9 +37,7 @@
               </ul>
             </li>
             <li>
-              <div class="sidebar-link" @click="toggleEventMenu">
-                Event Management
-              </div>
+              <div class="sidebar-link" @click="toggleEventMenu">Event Management</div>
               <ul v-show="showEventMenu">
                 <li><router-link to="/create" class="sub">Create Event</router-link></li>
                 <li><router-link to="/event-lists" class="sub">Event List</router-link></li>
@@ -51,36 +45,27 @@
                 <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
               </ul>
             </li>
+
+            <template v-if="admin && admin.status !== 0">
+              <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+              <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+              <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+              <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+            </template>
+            <template v-if="admin && admin.status !== 2">
+              <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+            </template>
             <li>
-              <router-link to="/Request" class="sidebar-link">Request Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Notif" class="sidebar-link">Notification Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Feed" class="sidebar-link">Feedback Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Update" class="sidebar-link">Featured Updates</router-link>
-            </li>
-            <li>
-              <router-link to="/account-center" class="sidebar-link">Account Center</router-link>
-            </li>
-             <li>
-                <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
-                    Log Out
-                </a>
+              <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">Log Out</a>
             </li>
           </ul>
         </div>
 
         <!-- Main Content -->
         <div class="main-content">
-          <h4>ATTENDANCE RECORD'S SUMMARY</h4>
           <div style="--background: transparent;">
             <ion-row class="ion-align-items-center ion-justify-content-between" style="margin-bottom: 10px;">
-              <ion-col size="7">
-              </ion-col>
+              <ion-col size="7"></ion-col>
               <ion-col size="5">
                 <ion-searchbar
                   v-model="searchQuery"
@@ -95,27 +80,15 @@
               <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                 <thead>
                   <tr>
-                    <th style="cursor:pointer;" @click="sortData('eventName')">
+                    <th @click="sortData('eventName')" style="cursor:pointer;">
                       Event Name
                       <span v-if="sortColumn === 'eventName'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
                     </th>
-                    <th style="cursor:pointer;" @click="sortData('eventDate')">
+                    <th @click="sortData('eventDate')" style="cursor:pointer;">
                       Date
                       <span v-if="sortColumn === 'eventDate'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
                     </th>
-                    <th style="cursor:pointer;" @click="sortData('totalAttendees')">
-                      Total Attendees
-                      <span v-if="sortColumn === 'totalAttendees'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th style="cursor:pointer;" @click="sortData('totalAbsences')">
-                      Total Absences
-                      <span v-if="sortColumn === 'totalAbsences'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th style="cursor:pointer;" @click="sortData('incompleteAttendance')">
-                      Incomplete Attendance
-                      <span v-if="sortColumn === 'incompleteAttendance'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
-                    </th>
-                    <th style="cursor:pointer;" @click="sortData('eventStats')">
+                    <th @click="sortData('eventStats')" style="cursor:pointer;">
                       Event Status
                       <span v-if="sortColumn === 'eventStats'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span>
                     </th>
@@ -126,17 +99,14 @@
                   <tr v-for="attendanceRecord in paginatedRecords" :key="attendanceRecord.eventID">
                     <td>{{ attendanceRecord.eventName }}</td>
                     <td>{{ attendanceRecord.eventDate }}</td>
-                    <td>{{ attendanceRecord.totalAttendees }}</td>
-                    <td>{{ attendanceRecord.totalAbsences }}</td>
-                    <td>{{ attendanceRecord.incompleteAttendance }}</td>
                     <td>{{ attendanceRecord.eventStats }}</td>
                     <td>
                       <ion-button
                         size="small"
                         fill="solid"
-                        style="--background: #F1C204; --color: black; --border-radius: 3px; font-weight: 600;"
+                        style="--background: #F1C204; --color: black; --border-radius: 3px; font-weight: 600; width: 120px !important; margin: 0 auto;"
                         expand="block"
-                        :disabled="attendanceRecord.totalAttendees === 0"
+                        :disabled="attendanceRecord.totalAttendees === 0 && attendanceRecord.totalAbsences === 0"
                         @click="goToDetails(attendanceRecord.eventID)"
                       >
                         Details
@@ -149,31 +119,20 @@
 
             <!-- Pagination -->
             <div class="pagination-container">
-              <button 
-                :disabled="currentPage === 1" 
-                @click="currentPage--"
-                class="pagination-button"
-                aria-label="Previous page"
-              >
+              <button :disabled="currentPage === 1" @click="currentPage--" class="pagination-button">
                 &laquo; Prev
               </button>
 
-              <button 
+              <button
                 v-for="page in totalPages"
                 :key="page"
-                :class="['pagination-button', { active: currentPage === page }] "
+                :class="['pagination-button', { active: currentPage === page }]"
                 @click="currentPage = page"
-                :aria-current="currentPage === page ? 'page' : false"
               >
                 {{ page }}
               </button>
 
-              <button 
-                :disabled="currentPage === totalPages" 
-                @click="currentPage++"
-                class="pagination-button"
-                aria-label="Next page"
-              >
+              <button :disabled="currentPage === totalPages" @click="currentPage++" class="pagination-button">
                 Next &raquo;
               </button>
             </div>
@@ -196,14 +155,12 @@ import {
   IonCol,
   IonContent,
   IonHeader,
-  IonIcon,
   IonPage,
   IonRow,
   IonSearchbar,
   IonText,
   IonToolbar
 } from '@ionic/vue';
-import { notifications } from 'ionicons/icons';
 import Swal from 'sweetalert2';
 import { computed, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
@@ -211,6 +168,7 @@ import axios from 'axios';
 
 const router = useRouter();
 
+// Logout confirmation
 const confirmLogout = async () => {
   const result = await Swal.fire({
     title: 'Are you sure?',
@@ -226,8 +184,8 @@ const confirmLogout = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
-      router.push('/adminLogIn'); // redirect to login page
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
+      router.push('/adminLogIn');
     } catch (err) {
       console.error(err);
       Swal.fire({
@@ -243,6 +201,7 @@ const confirmLogout = async () => {
   }
 };
 
+// Sidebar toggles
 const showStudentMenu = ref(false);
 const showAcadMenu = ref(false);
 const showEventMenu = ref(false);
@@ -250,6 +209,7 @@ const toggleStudentMenu = () => showStudentMenu.value = !showStudentMenu.value;
 const toggleAcadMenu = () => showAcadMenu.value = !showAcadMenu.value;
 const toggleEventMenu = () => showEventMenu.value = !showEventMenu.value;
 
+// Sorting & searching
 const sortColumn = ref('');
 const sortOrder = ref<'asc' | 'desc'>('asc');
 const searchQuery = ref('');
@@ -270,58 +230,61 @@ interface AttendanceRecord {
   eventStats: string;
 }
 
-// ====== FETCH DYNAMIC DATA FROM BACKEND ======
 const attendanceRecords = ref<AttendanceRecord[]>([]);
 
+// Fetch attendance summary
 const fetchAttendanceRecords = async () => {
   try {
-    const res = await axios.get('http://localhost:5000/api/attendance/summary'); 
+    const res = await axios.get('https://backend.cpceventscan.com/api/attendance/summary');
     const events = Array.isArray(res.data) ? res.data : res.data.events || [];
 
-    attendanceRecords.value = events.map((event: any) => {
-      return {
-        eventID: event.eventID,
-        eventName: event.eventName,
-        eventDate: new Date(event.start_date_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        totalAttendees: Number(event.totalAttendees),
-        totalAbsences: Number(event.totalAbsences),
-        incompleteAttendance: Number(event.incompleteAttendance),
-        eventStats: event.eventStats
-      };
-    });
+    attendanceRecords.value = events.map((event: any) => ({
+      eventID: event.eventID,
+      eventName: event.eventName,
+      eventDate: new Date(event.start_date_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      totalAttendees: Number(event.totalAttendees),
+      totalAbsences: Number(event.totalAbsences),
+      incompleteAttendance: Number(event.incompleteAttendance),
+      eventStats: event.eventStats
+    }));
   } catch (err) {
     console.error('Error fetching attendance records:', err);
   }
 };
 
-
-onMounted(() => {
+// Admin session check
+const admin = ref<any>(null);
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', { withCredentials: true });
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+    } else {
+      router.replace('/adminLogIn');
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
+  }
   fetchAttendanceRecords();
 });
 
-// ====== SORT & FILTER ======
+// Sorting + filtering
 const filteredData = computed(() => {
   let result = [...attendanceRecords.value];
 
   if (searchQuery.value) {
     const query = searchQuery.value.toLowerCase();
     result = result.filter(item =>
-      Object.values(item).some(val =>
-        String(val).toLowerCase().includes(query)
-      )
+      Object.values(item).some(val => String(val).toLowerCase().includes(query))
     );
   }
 
   if (sortColumn.value) {
     const column = sortColumn.value as keyof AttendanceRecord;
-
     result.sort((a, b) => {
-      let aVal = a[column];
-      let bVal = b[column];
-
-      aVal = typeof aVal === 'string' ? aVal.toLowerCase() : aVal;
-      bVal = typeof bVal === 'string' ? bVal.toLowerCase() : bVal;
-
+      let aVal = typeof a[column] === 'string' ? (a[column] as string).toLowerCase() : a[column];
+      let bVal = typeof b[column] === 'string' ? (b[column] as string).toLowerCase() : b[column];
       if (aVal < bVal) return sortOrder.value === 'asc' ? -1 : 1;
       if (aVal > bVal) return sortOrder.value === 'asc' ? 1 : -1;
       return 0;
@@ -343,6 +306,7 @@ const paginatedRecords = computed(() => {
   return filteredData.value.slice(start, start + itemsPerPage);
 });
 </script>
+
 
 <style scoped>
 .toolbar-container::part(backdrop) {
@@ -503,7 +467,7 @@ thead {
 
 thead th {
   padding: 10px;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
 tbody{

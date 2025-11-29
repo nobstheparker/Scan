@@ -50,21 +50,15 @@
                 <li><router-link to="/attendance-records" class="sub">View Attendance Records</router-link></li>
               </ul>
             </li>
-            <li>
-              <router-link to="/Request" class="sidebar-link">Request Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Notif" class="sidebar-link">Notification Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Feed" class="sidebar-link">Feedback Management</router-link>
-            </li>
-            <li>
-              <router-link to="/Update" class="sidebar-link">Featured Updates</router-link>
-            </li>
-            <li>
-              <router-link to="/account-center" class="sidebar-link">Account Center</router-link>
-            </li>
+           <template v-if="admin && admin.status !== 0">
+              <li><router-link to="/Request" class="sidebar-link">Request Management</router-link></li>
+              <li><router-link to="/Notif" class="sidebar-link">Notification Management</router-link></li>
+              <li><router-link to="/Feed" class="sidebar-link">Feedback Management</router-link></li>
+              <li><router-link to="/Update" class="sidebar-link">Featured Updates</router-link></li>
+            </template>
+            <template v-if="admin && admin.status !== 2">
+              <li><router-link to="/Account-center" class="sidebar-link">Account Center</router-link></li>
+            </template>
              <li>
                 <a href="javascript:void(0);" class="sidebar-link" @click="confirmLogout">
                     Log Out
@@ -82,12 +76,23 @@
               <ion-card-content>
                 <div class="form-row">
                   <label>Event Name</label>
-                  <ion-input v-model="eventName" required></ion-input>
+                   <ion-input
+                    v-model="eventName"
+                    required
+                    @keydown="handleEventNameKeydown"
+                    @paste="handleEventNamePaste"
+                  ></ion-input>
                 </div>
 
                 <div class="form-row-text">
                   <label>Event Description</label>
-                  <ion-textarea v-model="eventDesc" required></ion-textarea>
+                  <ion-textarea
+                    auto-grow="true"
+                    v-model="eventDesc"
+                    required
+                    @keydown="handleEventDescKeydown"
+                    @paste="handleEventDescPaste"
+                  ></ion-textarea>
                 </div>
 
                 <div class="form-row">
@@ -188,10 +193,10 @@
                     <div v-if="selectionMode === 'byCourse'" class="dropdown-section">
                       <label>Select Course:</label>
                       <select v-model="selectedCourse">
-                        <option disabled value="Select A Course">Select a course</option>
-                        <option value="BSIT">BSIT</option>
-                        <option value="BSED">BSED</option>
-                        <option value="BSHM">BSHM</option>
+                        <option disabled value="">Select a course</option>
+                        <option v-for="course in courses" :key="course.course_id" :value="course.course_code">
+                          {{ course.course_code }} - {{ course.course_name }}
+                        </option>
                       </select>
                     </div>
 
@@ -218,18 +223,27 @@
                             </label>
                           </div>
                           <div class="right">
-                            <input type="text" placeholder="Search..." v-model="searchQueryStudents" />
+                            <input
+                              type="text"
+                              placeholder="Search..."
+                              v-model="searchQueryStudents"
+                            />
                           </div>
                         </div>
 
                         <div class="student-list">
-                          <label v-for="student in filteredStudents" :key="student.id">
-                            <input type="checkbox" :value="student.id" v-model="selectedStudents" />
-                            {{ student.name }}
+                          <label v-for="student in filteredStudents" :key="student.student_id">
+                            <input
+                              type="checkbox"
+                              :value="student.student_id"
+                              v-model="selectedStudents"
+                            />
+                            {{ student.student_id }} - {{ student.first_name }} {{ student.last_name }}
                           </label>
                         </div>
                       </div>
                     </div>
+
                   </div>
                 </div>
 
@@ -276,19 +290,36 @@
                 <div class="form-row-acad">
                   <div>
                     <label>Note</label>
-                    <ion-textarea auto-grow="true" v-model="eventNote" required></ion-textarea>
+                     <ion-textarea
+                    auto-grow="true"
+                    v-model="eventNote"
+                    required
+                    @keydown="handleEventNoteKeydown"
+                    @paste="handleEventNotePaste"
+                  ></ion-textarea>
                   </div>
                 </div>
                 <div class="form-row-acad">
                   <div>
                     <label>Reminder</label>
-                    <ion-textarea auto-grow="true" v-model="eventReminder" required></ion-textarea>
+                    <ion-textarea
+                      auto-grow="true"
+                      v-model="eventReminder"
+                      required
+                      @keydown="handleEventReminderKeydown"
+                      @paste="handleEventReminderPaste"
+                    ></ion-textarea>
                   </div>
                 </div>
 
                 <div class="form-row-con">
                   <label>Call To Action Buttons Instruction</label>
-                  <ion-input v-model="ctabtn" required></ion-input>
+                  <ion-input
+                    v-model="ctabtn"
+                    required
+                    @keydown="handleCtaBtnKeydown"
+                    @paste="handleCtaBtnPaste"
+                  ></ion-input>
 
                   <div style="display: flex; align-items: center; gap: 150px; margin-top: 10px; margin-bottom: 15px;color: rgb(31, 30, 35);font-weight: 500;">
                     <div style="display: flex; align-items: center;">
@@ -308,7 +339,6 @@
                   <select v-model="qrCode" class="native-select" placeholder="Select QR Option" style="color: #343333;" required>
                     <option disabled value="">Select QR Option</option>
                     <option value="automatic">Automatic Generation</option>
-                    <option value="no_qr">No QR</option>
                   </select>
                 </div>
 
@@ -356,8 +386,9 @@ import {
 } from '@ionic/vue';
 import { notifications } from 'ionicons/icons';
 import Swal from 'sweetalert2';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
+import axios from 'axios';
 
 const router = useRouter();
 
@@ -377,7 +408,7 @@ const confirmLogout = async () => {
 
   if (result.isConfirmed) {
     try {
-      await axios.post('http://localhost:5000/api/users/admin-logout', {}, { withCredentials: true });
+      await axios.post('https://backend.cpceventscan.com/api/users/admin-logout', {}, { withCredentials: true });
       router.push('/adminLogIn'); // redirect to login page
     } catch (err) {
       console.error(err);
@@ -392,6 +423,134 @@ const confirmLogout = async () => {
       });
     }
   }
+};
+
+// Keydown handler specifically for eventName
+const handleEventNameKeydown = (e: KeyboardEvent) => {
+  const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'];
+  if (allowedKeys.includes(e.key)) return;
+
+  const currentValue = eventName.value || '';
+
+  // Prevent space as first character or double spaces
+  if (e.key === ' ' || e.code === 'Space') {
+    if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+      e.preventDefault();
+    }
+  }
+
+  // All other characters allowed (letters, numbers, symbols)
+};
+
+// Paste handler specifically for eventName
+const handleEventNamePaste = (e: ClipboardEvent) => {
+  e.preventDefault();
+  const pastedText = e.clipboardData?.getData('text') || '';
+  // Remove double spaces, trim leading/trailing
+  const cleanedText = pastedText.replace(/\s{2,}/g, ' ').trim();
+  eventName.value += cleanedText;
+};
+
+
+// Keydown handler specifically for eventDesc
+const handleEventDescKeydown = (e: KeyboardEvent) => {
+  const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Enter'];
+  if (allowedKeys.includes(e.key)) return;
+
+  const currentValue = eventDesc.value || '';
+
+  // Prevent space as first character or double spaces
+  if (e.key === ' ' || e.code === 'Space') {
+    if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+      e.preventDefault();
+    }
+  }
+
+  // All other characters allowed
+};
+
+// Paste handler specifically for eventDesc
+const handleEventDescPaste = (e: ClipboardEvent) => {
+  e.preventDefault();
+  const pastedText = e.clipboardData?.getData('text') || '';
+  // Remove double spaces, trim leading/trailing
+  const cleanedText = pastedText.replace(/\s{2,}/g, ' ').trim();
+  eventDesc.value += cleanedText;
+};
+
+// Keydown handler for eventNote
+const handleEventNoteKeydown = (e: KeyboardEvent) => {
+  const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Enter'];
+  if (allowedKeys.includes(e.key)) return;
+
+  const currentValue = eventNote.value || '';
+
+  // Prevent space as first character or double spaces
+  if (e.key === ' ' || e.code === 'Space') {
+    if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+      e.preventDefault();
+    }
+  }
+
+  // All other characters (including special characters) are allowed
+};
+
+// Paste handler for eventNote
+const handleEventNotePaste = (e: ClipboardEvent) => {
+  e.preventDefault();
+  const pastedText = e.clipboardData?.getData('text') || '';
+  const cleanedText = pastedText.replace(/\s{2,}/g, ' ').trim(); // remove double spaces and trim
+  eventNote.value += cleanedText;
+};
+
+// Keydown handler for eventReminder
+const handleEventReminderKeydown = (e: KeyboardEvent) => {
+  const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Enter'];
+  if (allowedKeys.includes(e.key)) return;
+
+  const currentValue = eventReminder.value || '';
+
+  // Prevent space as first character or double spaces
+  if (e.key === ' ' || e.code === 'Space') {
+    if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+      e.preventDefault();
+    }
+  }
+
+  // All other characters (including special characters) are allowed
+};
+
+// Paste handler for eventReminder
+const handleEventReminderPaste = (e: ClipboardEvent) => {
+  e.preventDefault();
+  const pastedText = e.clipboardData?.getData('text') || '';
+  const cleanedText = pastedText.replace(/\s{2,}/g, ' ').trim(); // remove double spaces and trim
+  eventReminder.value += cleanedText;
+};
+
+// Keydown handler for ctabtn
+const handleCtaBtnKeydown = (e: KeyboardEvent) => {
+  const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'];
+  if (allowedKeys.includes(e.key)) return;
+
+  const currentValue = ctabtn.value || '';
+
+  // Prevent space as first character or double spaces
+  if (e.key === ' ' || e.code === 'Space') {
+    if (currentValue.length === 0 || currentValue.endsWith(' ')) {
+      e.preventDefault();
+    }
+  }
+
+  // Allow all other characters including special characters
+};
+
+// Paste handler for ctabtn
+const handleCtaBtnPaste = (e: ClipboardEvent) => {
+  e.preventDefault();
+  const pastedText = e.clipboardData?.getData('text') || '';
+  const cleanedText = pastedText.replace(/\s{2,}/g, ' ').trim(); // remove double spaces and trim
+  ctabtn.value += cleanedText;
 };
 
 // --- Sidebar Menus ---
@@ -416,42 +575,62 @@ const customNotification = ref(false);
 const midEventCheck = ref(false);
 const selectionMode = ref('');
 const selectedCourse = ref('');
-const searchQueryStudents = ref('');
-const selectedStudents = ref<number[]>([]);
-const showStudentDropdown = ref(false);
-const selectAll = ref(false);
 const qrCode = ref('');
 
 // --- Student List ---
-const students = [
-  { id: 1, name: 'Anna Cruz' },
-  { id: 2, name: 'Brian Santos' },
-  { id: 3, name: 'Carla Reyes' },
-  { id: 4, name: 'David Flores' },
-  { id: 5, name: 'Ella Garcia' }
-];
+// --- Student List (Fetch from backend) ---
+const students = ref<{ id: number; student_id: string; first_name: string; last_name: string }[]>([]);
+const courses = ref<{ course_id: number; course_code: string; course_name: string }[]>([]);
+const filteredStudents = ref<{ id: number; student_id: string; first_name: string; last_name: string }[]>([]);
+const searchQueryStudents = ref('');
+const selectedStudents = ref<string[]>([]);
+const showStudentDropdown = ref(false);
+const selectAll = ref(false);
 
-const filteredStudents = computed(() =>
-  students.filter((s) => s.name.toLowerCase().includes(searchQueryStudents.value.toLowerCase()))
-);
+const loadCourses = async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/courses/list');
+    courses.value = res.data.courses || [];
+  } catch (err) {
+    console.error('Failed to fetch courses:', err);
+  }
+};
 
+const loadStudents = async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/students/list'); // 👈 Update endpoint if needed
+    students.value = res.data.students || [];
+    filteredStudents.value = students.value;
+  } catch (err) {
+    console.error('Failed to fetch students:', err);
+  }
+};
+
+// Search filter
+watch(searchQueryStudents, (query) => {
+  const q = query.toLowerCase();
+  filteredStudents.value = students.value.filter(
+    s =>
+      s.first_name.toLowerCase().includes(q) ||
+      s.last_name.toLowerCase().includes(q) ||
+      s.student_id.toLowerCase().includes(q)
+  );
+});
+
+// Select all checkbox
 const toggleAllStudents = () => {
   if (selectAll.value) {
-    selectedStudents.value = filteredStudents.value.map((s) => s.id);
+    selectedStudents.value = filteredStudents.value.map(s => s.student_id);
   } else {
     selectedStudents.value = [];
   }
 };
 
-watch(filteredStudents, () => {
-  if (!selectAll.value) return;
-  selectedStudents.value = filteredStudents.value.map((s) => s.id);
-});
-
+// Compute display text for selected students
 const selectedStudentNames = computed(() => {
-  const selected = students.filter((s) => selectedStudents.value.includes(s.id));
+  const selected = students.value.filter(s => selectedStudents.value.includes(s.student_id));
   if (selected.length === 0) return '';
-  const names = selected.map((s) => s.name);
+  const names = selected.map(s => `${s.first_name} ${s.last_name}`);
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2} more` : names.join(', ');
 });
 
@@ -582,7 +761,9 @@ const handleRegister = async () => {
       end_date_time: endDateTime.value,
       selection_mode: selectionMode.value,
       selected_course: selectedCourse.value || null,
-      selected_students: selectedStudents.value.length > 0 ? selectedStudents.value : null,
+      selected_students: selectedStudents.value.length > 0
+          ? JSON.stringify(selectedStudents.value.map((id) => `student_id = ${id}`))
+          : null,
       event_program_attachment_base64: eventDataFileBase64.value,
       event_note: eventNote.value || null,
       event_reminder: eventReminder.value || null,
@@ -597,7 +778,7 @@ const handleRegister = async () => {
       longitude: selectedLocationLon.value
     };
 
-    const response = await fetch('http://localhost:5000/api/events', {
+    const response = await fetch('https://backend.cpceventscan.com/api/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(eventData),
@@ -629,6 +810,26 @@ const handleRegister = async () => {
     });
   }
 };
+const admin = ref<any>(null);
+
+onMounted(async () => {
+  try {
+    const res = await axios.get('https://backend.cpceventscan.com/api/check-admin-session', {
+      withCredentials: true
+    });
+
+    if (res.data.loggedIn && res.data.admin) {
+      admin.value = res.data.admin;
+      await loadStudents(); 
+      await loadCourses();
+    } else {
+      router.replace('/adminLogIn'); // redirect if not logged in
+    }
+  } catch (err) {
+    console.error('Session check failed:', err);
+    router.replace('/adminLogIn');
+  }
+});
 </script>
 
 
@@ -1045,6 +1246,7 @@ ion-select{
     cursor: pointer;
     border-radius: 3px;
     background: #2c2c7a;
+    color: #fff;
 }
 
 .dropdown-box {

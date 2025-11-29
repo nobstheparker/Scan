@@ -15,7 +15,7 @@
           <!-- Top bar -->
           <div class="header-bottom">
             <IonButtons slot="start">
-              <IonBackButton defaultHref="/profile" />
+              <IonBackButton defaultHref="/profile" text="" style="color: white;"/>
             </IonButtons>
             <IonTitle class="event-title">ABSENCE REQUEST</IonTitle>
           </div>
@@ -107,7 +107,7 @@
                     <p><strong>Submission Date:</strong> {{ selectedRequest.date }}</p>
                     <p v-if="selectedRequest.documentation">
                         <strong>Documentation: </strong>
-                        <a :href="`http://localhost:5000/uploads/${selectedRequest.documentation}`" target="_blank">View File</a>
+                        <a :href="`https://backend.cpceventscan.com/uploads/${selectedRequest.documentation}`" target="_blank">View File</a>
                     </p>
                     <p><strong>Event Start:</strong> {{ formatDateTime(selectedRequest.start_date_time) }}</p>
                     <p><strong>Event End:</strong> {{ formatDateTime(selectedRequest.end_date_time) }}</p>
@@ -168,7 +168,7 @@ const selectedRequest = ref<AbsenceRequest | null>(null);
 const fetchAbsenceRequests = async () => {
  try {
   const res = await axios.get(
-    "http://localhost:5000/api/absence-request/myabsense",
+    "https://backend.cpceventscan.com/api/absence-request/myabsense",
     { withCredentials: true }
   );
 
@@ -229,7 +229,7 @@ async function onCancel(row: AbsenceRequest) {
 
   if (result.isConfirmed) {
     try {
-      await axios.delete(`http://localhost:5000/api/absence-request/${row.absence_requests_id}`, { withCredentials: true });
+      await axios.delete(`https://backend.cpceventscan.com/api/absence-request/${row.absence_requests_id}`, { withCredentials: true });
 
       Swal.fire({
         title: 'Cancelled!',
